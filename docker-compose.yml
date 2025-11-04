@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+      - ./data:/app/data
+    environment:
+      - DEBUG=true
+      - HOST=0.0.0.0
+      - PORT=8000
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - PROJECTS_BASE_DIR=/home/ubuntu/Sandeep/projects
+      - ENABLE_FILE_WATCHER=true
+      - ENABLE_VECTOR_SEARCH=true
+      - ENABLE_AST_ANALYSIS=true
+      - CACHE_ENABLED=true
+    depends_on:
+      - redis
+    command: ./run.sh -m server
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - .:/app
+      - ./data:/app/data
+      - /home/ubuntu/Sandeep/projects:/home/ubuntu/Sandeep/projects
+    environment:
+      - DEBUG=true
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - PROJECTS_BASE_DIR=/home/ubuntu/Sandeep/projects
+      - ENABLE_VECTOR_SEARCH=true
+      - ENABLE_AST_ANALYSIS=true
+      - CACHE_ENABLED=true
+    depends_on:
+      - redis
+    command: ./run.sh -m worker -c 4
+    restart: unless-stopped
+
+volumes:
+  redis_data:
